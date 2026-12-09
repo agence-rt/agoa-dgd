@@ -40,10 +40,11 @@ des fichiers récents (un clic pour rouvrir, « × » pour retirer de la liste).
   (nom du fichier, date, dossier). En cas d'échec, la fermeture peut être annulée.
 - Le choix **HT / TTC** vaut pour toute l'opération : basculer depuis la synthèse ou un lot passe tous
   les lots sur le même mode, et les PDF sont édités dans ce mode.
-- **PDF du dossier complet** : synthèse, puis chaque lot suivi de ses annexes (sommaire, puis les PDF
-  joints : actes d'engagement, avenants, moins-values, factures), puis l'architecte suivi de ses notes
-  d'honoraires. Pagination continue ; un PDF protégé est intégré en image, un PDF introuvable est
-  signalé dans le sommaire.
+- **PDF du dossier complet** : le DGD seul (synthèse, lots, architecte), sans les pièces jointes.
+- **Annexes** : PDF des pièces jointes, classées par entreprise (une page d'en-tête par entreprise avec
+  le sommaire de ses pièces, tous lots confondus), puis l'architecte et ses notes d'honoraires.
+  Pagination continue ; un PDF protégé est intégré en image, un PDF introuvable est signalé dans le sommaire.
+- Un dépassement de facturation inférieur à 1 € (arrondis) n'est pas signalé comme dépassement.
 
 ## PV de réception
 

@@ -1,5 +1,6 @@
 # Déploiements AGOA DGD
 
+- **n°11** — v1.11.0 — 2026-12-09 — PDF du dossier complet sans annexes ; nouveau bouton Annexes : pièces jointes classées par entreprise avec page d'en-tête, puis l'architecte ; dépassement de facturation inférieur à 1 € ignoré
 - **n°10** — v1.10.0 — 2026-12-09 — HT/TTC commun à tous les lots et conservé à l'impression ; bouton Enregistrer (Ctrl+S) avec confirmation verte à la place d'Enregistrer sous ; confirmation d'enregistrement à la fermeture ; PDF du dossier complet avec les PDF joints en annexe après chaque lot et après l'architecte
 - **n°9** — v1.9.0 — 2026-11-12 — Nouvelle page PV de réception : saisie de la visite, des présents, de la décision et des réserves par lot, et génération du procès-verbal A4 à signer avec annexe des réserves
 - **n°8** — v1.8.0 — 2026-10-08 — Textes gris passés en noir ; rouge plus franc ; impression A4 en taille réelle avec lignes comptables en 12 pt

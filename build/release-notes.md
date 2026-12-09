@@ -1,1 +1,1 @@
-Déploiement n°10 — HT/TTC commun à tous les lots et conservé à l'impression ; bouton Enregistrer (Ctrl+S) avec confirmation verte à la place d'Enregistrer sous ; confirmation d'enregistrement à la fermeture ; PDF du dossier complet avec les PDF joints en annexe après chaque lot et après l'architecte
+Déploiement n°11 — PDF du dossier complet sans annexes ; nouveau bouton Annexes : pièces jointes classées par entreprise avec page d'en-tête, puis l'architecte ; dépassement de facturation inférieur à 1 € ignoré

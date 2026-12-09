@@ -601,6 +601,9 @@ function resolve(root, path){
   return {obj:cur, key:segs[segs.length-1]};
 }
 function cur(){ return S.projects[S.view.pid]; }
+// Tolérance : un dépassement de facturation inférieur à 1 € (arrondis) n'est pas un dépassement
+const TOL=1;
+const over=(fac,eng)=>fac-eng>=TOL;
 // Affichage HT / TTC : un seul choix pour toute l'opération (synthèse, lots, impression)
 function isTTC(p){
   if(!p) return !!S.ttc;
@@ -637,7 +640,7 @@ function topBar(){
     <span class="spacer"></span>
     <span class="sync" id="sync">${esc(S.syncText||"")}</span>
     ${S.file?`<button class="filechip" data-act="changefile" title="${esc(S.file.path)} — cliquer pour ouvrir un autre dossier">${esc(S.file.name)}</button>${S.canWrite?`<button class="btn save${S.savedFlash&&Date.now()-S.savedFlash<1800?" saved":""}" id="savebtn" data-act="save" title="Ctrl+S">${S.savedFlash&&Date.now()-S.savedFlash<1800?"✓ Enregistré":"Enregistrer"}</button>`:""}`:""}
-    ${S.view.pid && S.file?`<button class="btn" data-act="pdf" data-all="0">PDF de cette page</button><button class="btn" data-act="pdf" data-all="1">PDF du dossier complet</button><button class="btn" data-act="export">Exporter en Excel</button>`:""}
+    ${S.view.pid && S.file?`<button class="btn" data-act="pdf" data-all="0">PDF de cette page</button><button class="btn" data-act="pdf" data-all="1">PDF du dossier complet</button><button class="btn" data-act="annexes" title="PDF des pièces jointes, classées par entreprise puis architecte">Annexes</button><button class="btn" data-act="export">Exporter en Excel</button>`:""}
   </div>`;
 }
 function listView(){
@@ -646,7 +649,7 @@ function listView(){
     return `<button class="pcard" data-act="open" data-id="${p.id}">
       <span class="pname">${esc(p.nom)}</span>
       <span class="pmeta">${esc([p.adresse,p.objet].filter(Boolean).join(" — "))||"Sans adresse"} <span class="tag ${p.statut==="DGD signé"?"ok":""}">${esc(p.statut)}</span></span>
-      <span class="track"><span class="eng" style="width:100%"></span><span class="fac ${T.pct>1?"over":""}" style="width:${Math.min(T.pct,1)*100}%"></span></span>
+      <span class="track"><span class="eng" style="width:100%"></span><span class="fac ${over(T.fac,T.marche)?"over":""}" style="width:${Math.min(T.pct,1)*100}%"></span></span>
       <span class="pnums"><span>Marchés <b>${fmtK(T.marche)} HT</b></span><span>Facturé <b>${fmtP(T.pct)}</b></span></span>
       <span class="pnums"><span>${p.lots.length} lot${p.lots.length>1?"s":""}</span><span>Honoraires facturés <b>${fmtP(A.pct)}</b></span></span>
     </button>`;}).join("");
@@ -789,7 +792,7 @@ function lotView(p,l){
     <div><small>Moins-values ${m1}</small><strong class="${c.mv?"neg":""}">${fmtE(lv(c.mv,c.mvT))}</strong><em>${fmtE(lo(c.mv,c.mvT))} ${m2}</em></div>
     <div class="hl"><small>Marché actualisé ${m1}</small><strong>${fmtE(lv(c.marche,c.marcheT))}</strong><em>${fmtE(lo(c.marche,c.marcheT))} ${m2}</em></div>
     <div><small>Facturé ${m1}</small><strong>${fmtE(lv(c.fac,c.facT))}</strong><em>${fmtP(c.pct)} du marché</em></div>
-    <div><small>Reste à facturer ${m1}</small><strong class="${c.resteT<-0.005?"neg":""}">${fmtE(lv(c.reste,c.resteT))}</strong><em>${fmtE(lo(c.reste,c.resteT))} ${m2}</em></div>
+    <div><small>Reste à facturer ${m1}</small><strong class="${over(c.facT,c.marcheT)?"neg":""}">${fmtE(lv(c.reste,c.resteT))}</strong><em>${fmtE(lo(c.reste,c.resteT))} ${m2}</em></div>
   </div>
   <section class="panel">
     <h2>Engagements</h2>
@@ -816,7 +819,7 @@ function lotView(p,l){
     <div class="tscroll"><table><tbody>
       <tr><td>Total engagé TTC</td><td class="n">${fmtE(c.marcheT)}</td></tr>
       <tr><td>Total facturé TTC</td><td class="n">${fmtE(c.facT)}</td></tr>
-      <tr class="total"><td>Delta (facturé − engagé)</td><td class="n ${delta>0.005?"neg":""}">${fmtE(c.facT-c.marcheT)}</td></tr>
+      <tr class="total"><td>Delta (facturé − engagé)</td><td class="n ${over(c.facT,c.marcheT)?"neg":""}">${fmtE(c.facT-c.marcheT)}</td></tr>
     </tbody></table></div>
   </section>`;
 }
@@ -861,7 +864,7 @@ function archiView(p,C){
     <div><small>Base travaux HT</small><strong>${fmtE(A.base)}</strong><em>Marchés actualisés</em></div>
     <div class="hl"><small>Honoraires totaux HT (${fmtP(a.taux)})</small><strong>${fmtE(A.total)}</strong><em>${fmtE(A.totalT)} TTC</em></div>
     <div><small>Facturé HT</small><strong>${fmtE(A.fac)}</strong><em>${fmtP(A.pct)} des honoraires</em></div>
-    <div><small>Restant dû TTC</small><strong class="${A.resteT<-0.005?"neg":""}">${fmtE(A.resteT)}</strong><em>${fmtE(A.reste)} HT</em></div>
+    <div><small>Restant dû TTC</small><strong class="${over(A.facT,A.totalT)?"neg":""}">${fmtE(A.resteT)}</strong><em>${fmtE(A.reste)} HT</em></div>
   </div>
   <section class="panel">
     <h2>Facturation à l'avancement</h2>
@@ -870,7 +873,7 @@ function archiView(p,C){
         <div class="track"><span class="eng" style="width:100%"></span><span class="fac" style="width:${Math.min(T.pct,1)*100}%"></span></div>
         <div class="val"><b>${fmtP(T.pct)}</b>${fmtK(T.fac)} HT</div></div>
       <div class="barrow"><div class="lbl"><b>Honoraires</b><small>facturé / total</small></div>
-        <div class="track"><span class="eng" style="width:100%"></span><span class="fac ${A.pct>1?"over":""}" style="width:${Math.min(A.pct,1)*100}%"></span><span class="tick" style="left:calc(${Math.min(T.pct,1)*100}% - 1px)" title="Avancement des travaux"></span></div>
+        <div class="track"><span class="eng" style="width:100%"></span><span class="fac ${over(A.fac,A.total)?"over":""}" style="width:${Math.min(A.pct,1)*100}%"></span><span class="tick" style="left:calc(${Math.min(T.pct,1)*100}% - 1px)" title="Avancement des travaux"></span></div>
         <div class="val"><b>${fmtP(A.pct)}</b>${fmtK(A.fac)} / ${fmtK(A.total)} HT</div></div>
     </div>
     <div class="legend"><span><i style="background:var(--bar-fac)"></i>Facturé</span><span><i style="background:var(--bar-eng)"></i>Montant dû</span><span><i style="background:var(--ochre);width:3px"></i>Avancement des travaux</span></div>
@@ -944,16 +947,16 @@ function synthView(p,C){
   const v=(ht,ttc)=>fmtE(t?ttc:ht);
   const sfx=t?"TTC":"HT";
   const max=Math.max(1,...C.lots.map(({c})=>Math.max(t?c.marcheT:c.marche,t?c.facT:c.fac)), t?A.totalT:A.total, t?A.facT:A.fac);
-  const bar=(eng,fac)=>`<div class="track"><span class="eng" style="width:${eng/max*100}%"></span><span class="fac ${fac>eng+0.01?"over":""}" style="width:${Math.min(fac,max)/max*100}%"></span></div>`;
+  const bar=(eng,fac)=>`<div class="track"><span class="eng" style="width:${eng/max*100}%"></span><span class="fac ${over(fac,eng)?"over":""}" style="width:${Math.min(fac,max)/max*100}%"></span></div>`;
   const rows=C.lots.map(({l,c})=>`<tr>
      <td><button class="btn ghost small" style="padding:2px 4px" data-act="tab" data-tab="lot:${l.id}">Lot ${esc(l.num)} ${esc(l.intitule)}</button></td>
      <td>${esc(l.entreprise)}</td>
      <td class="n">${v(c.ini,c.iniT)}</td><td class="n">${v(c.av,c.avT)}</td><td class="n ${c.mv?"neg":""}">${v(c.mv,c.mvT)}</td>
      <td class="n"><b>${v(c.marche,c.marcheT)}</b></td><td class="n">${v(c.fac,c.facT)}</td>
-     <td class="n ${c.reste<-0.005?"neg":""}">${v(c.reste,c.resteT)}</td><td class="n">${fmtP(c.pct)}</td></tr>`).join("");
+     <td class="n ${over(t?c.facT:c.fac,t?c.marcheT:c.marche)?"neg":""}">${v(c.reste,c.resteT)}</td><td class="n">${fmtP(c.pct)}</td></tr>`).join("");
   const alerts=[];
   for(const {l,c} of C.lots){
-    if(c.fac>c.marche+0.005) alerts.push(`<div class="alert neg"><b>Lot ${esc(l.num)}</b><span>Facturé au-delà du marché actualisé de ${fmtE(c.fac-c.marche)} HT : un avenant est peut-être manquant.</span></div>`);
+    if(over(c.fac,c.marche)) alerts.push(`<div class="alert neg"><b>Lot ${esc(l.num)}</b><span>Facturé au-delà du marché actualisé de ${fmtE(c.fac-c.marche)} HT : un avenant est peut-être manquant.</span></div>`);
     if(!l.engagements.length) alerts.push(`<div class="alert"><b>Lot ${esc(l.num)}</b><span>Aucun acte d'engagement saisi.</span></div>`);
   }
   const now=new Date();
@@ -1215,7 +1218,7 @@ async function exportPdf(all){
   }
 }
 
-/* ---------- PDF du dossier complet, avec les pièces jointes en annexe ---------- */
+/* ---------- PDF des annexes : pièces jointes classées par entreprise, puis l'architecte ---------- */
 // Ordre : synthèse, puis pour chaque lot : sa page puis ses annexes (AE, avenants, moins-values, factures),
 // puis l'architecte et ses notes d'honoraires. Chaque partie est imprimée séparément, puis l'ensemble
 // est assemblé (pdf-lib) et paginé.
@@ -1226,7 +1229,7 @@ function lotAnnexes(l){
     .sort((a,b)=>((ENG_ORDER[a.e.type]??9)-(ENG_ORDER[b.e.type]??9))||(a.i-b.i))
     .map(({e})=>{ const h=signedHT(e); return {id:e.pdf.id,file:e.pdf.name||"",piece:(ENG_LONG[e.type]||"Engagement")+(e.numAE?" n° "+e.numAE:""),ref:[e.code,e.libelle].filter(Boolean).join(" — "),date:e.date,ht:h,ttc:h*(1+(+e.tva||0))}; });
   const fac=l.factures.filter(f=>f.pdf&&f.pdf.id).map(f=>{ const h=+f.ht||0; return {id:f.pdf.id,file:f.pdf.name||"",piece:"Facture"+(f.situation?" — "+f.situation:""),ref:f.num?"N° "+f.num:"",date:f.date,ht:h,ttc:h*(1+(+f.tva||0))}; });
-  return [...eng,...fac];
+  return [...eng,...fac].map(d=>({...d,lot:`Lot ${l.num}${l.intitule?" "+l.intitule:""}`}));
 }
 function archiAnnexes(p){
   return p.archi.factures.filter(f=>f.pdf&&f.pdf.id).map(f=>{ const h=+f.ht||0; return {id:f.pdf.id,file:f.pdf.name||"",piece:"Note d'honoraires"+(f.situation?" "+f.situation:""),ref:[f.num?"N° "+f.num:"",f.mission==="etudes"?"Études":"Exécution"].filter(Boolean).join(" — "),date:f.date||f.transmis,ht:h,ttc:h*(1+(+f.tva||0))}; });
@@ -1234,13 +1237,13 @@ function archiAnnexes(p){
 function annexCover(p,title,ent,docs,ttc,startPage){
   let pg=startPage;
   const rows=docs.map((d,i)=>{ const at=d.pages?pg:null; if(d.pages) pg+=d.pages;
-    return `<tr><td>${i+1}</td><td><b>${esc(d.piece)}</b>${d.ref?`<br>${esc(d.ref)}`:""}${d.file?`<br><small>${esc(d.file)}</small>`:""}</td><td>${fmtD(d.date)||"—"}</td><td class="n">${fmtE(ttc?d.ttc:d.ht)}</td>
+    return `<tr><td>${i+1}</td>${docs.some(x=>x.lot)?`<td>${esc(d.lot||"")}</td>`:""}<td><b>${esc(d.piece)}</b>${d.ref?`<br>${esc(d.ref)}`:""}${d.file?`<br><small>${esc(d.file)}</small>`:""}</td><td>${fmtD(d.date)||"—"}</td><td class="n">${fmtE(ttc?d.ttc:d.ht)}</td>
       <td class="n ${d.pages?"":"miss"}">${d.pages?(at==null?"…":at+(d.pages>1?" à "+(at+d.pages-1):"")):(d.err||"Fichier introuvable")}</td></tr>`; }).join("");
   return `<div class="annex-cover">
     <div class="kicker">Annexes</div><h1>${esc(title)}</h1>
     <div class="op">${esc(p.nom)}${p.adresse?" — "+esc(p.adresse):""}</div>
     ${ent?`<div class="ent">${esc(ent)}</div>`:""}
-    <table><thead><tr><th style="width:34px">N°</th><th>Pièce</th><th style="width:96px">Date</th><th class="n" style="width:130px">Montant ${ttc?"TTC":"HT"}</th><th class="n" style="width:110px">Page${docs.length>1?"s":""}</th></tr></thead>
+    <table><thead><tr><th style="width:34px">N°</th>${docs.some(d=>d.lot)?`<th style="width:115px">Lot</th>`:""}<th>Pièce</th><th style="width:96px">Date</th><th class="n" style="width:130px">Montant ${ttc?"TTC":"HT"}</th><th class="n" style="width:110px">Page${docs.length>1?"s":""}</th></tr></thead>
     <tbody>${rows}</tbody></table></div>`;
 }
 // Charge une pièce jointe dans pdf-lib ; un PDF protégé est repris page par page en image (pdf.js)
@@ -1266,18 +1269,18 @@ async function loadAnnex(d){
     d.doc=out; d.pages=out.getPageCount();
   }catch(e){ d.err="PDF illisible"; }
 }
-async function exportDossier(){
+async function exportAnnexes(){
   const p=cur(); if(!p||S.pdfBusy) return;
   const PL=window.PDFLib;
   if(!PL){ toast("Le module d'assemblage PDF n'a pas pu se charger."); return; }
   await flushSave();
-  const ask=await window.desktop.pdfAsk(`DGD ${p.nom} - dossier.pdf`.replace(/[\\/:*?"<>|]/g,"-"));
+  const ask=await window.desktop.pdfAsk(`DGD ${p.nom} - annexes.pdf`.replace(/[\\/:*?"<>|]/g,"-"));
   if(!ask||!ask.path) return;
   S.pdfBusy=true;
   const root=document.documentElement, prevTheme=root.dataset.theme, prevTab=S.view.tab, prevScroll=window.scrollY;
   const hadViewer=document.body.classList.contains("viewing");
   const ttc=isTTC(p);
-  const footer=`${p.nom} — édité le ${new Date().toLocaleDateString("fr-FR")}`;
+  const footer=`${p.nom} — Annexes — édité le ${new Date().toLocaleDateString("fr-FR")}`;
   const parts=[]; let pages=0;
   const printHtml=async html=>{
     app.innerHTML=`<div class="print-page">${html}</div>`;
@@ -1287,7 +1290,6 @@ async function exportDossier(){
     if(!r||!r.ok) throw new Error((r&&r.error)||"impression impossible");
     return PL.PDFDocument.load(new Uint8Array(r.data));
   };
-  const addReport=async tab=>{ S.view.tab=tab; const doc=await printHtml(projectView(p)); parts.push({doc,kind:"report"}); pages+=doc.getPageCount(); };
   const addAnnexes=async (title,ent,docs)=>{
     if(!docs.length) return;
     for(const d of docs) await loadAnnex(d);
@@ -1298,20 +1300,27 @@ async function exportDossier(){
   };
   let nbAnnex=0, missing=0;
   try{
-    toast("Préparation du dossier complet…");
+    toast("Préparation des annexes…");
     document.body.classList.remove("viewing");
     S.pdf=true; document.body.classList.add("pdf"); root.dataset.theme="light"; root.classList.add("printing");
-    await addReport("synth");
-    for(const l of p.lots){
-      await addReport("lot:"+l.id);
-      const docs=lotAnnexes(l);
-      await addAnnexes(`Lot ${l.num}${l.intitule?" — "+l.intitule:""}`, l.entreprise, docs);
-      nbAnnex+=docs.filter(d=>d.doc).length; missing+=docs.filter(d=>!d.doc).length;
+    // regroupement par entreprise (ordre des lots), puis l'architecte
+    const groups=new Map();
+    for(const l of [...p.lots].sort((x,y)=>(parseInt(x.num)||0)-(parseInt(y.num)||0))){
+      const docs=lotAnnexes(l); if(!docs.length) continue;
+      const ent=(l.entreprise||"").trim()||"Entreprise non renseignée", key=ent.toLowerCase();
+      if(!groups.has(key)) groups.set(key,{ent,lots:[],docs:[]});
+      const g=groups.get(key); g.lots.push(`Lot ${l.num}${l.intitule?" — "+l.intitule:""}`); g.docs.push(...docs);
     }
-    await addReport("archi");
     const ad=archiAnnexes(p);
-    await addAnnexes("Honoraires de l'architecte", p.architecte, ad);
-    nbAnnex+=ad.filter(d=>d.doc).length; missing+=ad.filter(d=>!d.doc).length;
+    if(!groups.size&&!ad.length) throw new Error("aucun PDF n'est joint aux lignes de cette opération");
+    for(const g of groups.values()){
+      await addAnnexes(g.ent, g.lots.join(" · "), g.docs);
+      nbAnnex+=g.docs.filter(d=>d.doc).length; missing+=g.docs.filter(d=>!d.doc).length;
+    }
+    if(ad.length){
+      await addAnnexes(p.architecte||"Architecte", "Notes d'honoraires", ad);
+      nbAnnex+=ad.filter(d=>d.doc).length; missing+=ad.filter(d=>!d.doc).length;
+    }
     // assemblage et pagination
     const out=await PL.PDFDocument.create();
     out.setTitle(`DGD ${p.nom}`); out.setCreator("AGOA DGD"); out.setProducer("AGOA DGD");
@@ -1342,7 +1351,7 @@ async function exportDossier(){
     const data=await out.save();
     const w=await window.desktop.pdfWriteOut(ask.path,data);
     if(!w||!w.ok) toast("Le PDF n'a pas pu être enregistré : "+((w&&w.error)||"erreur inconnue"));
-    else toast(`Dossier complet créé : ${N} pages, ${nbAnnex} pièce${nbAnnex>1?"s":""} jointe${nbAnnex>1?"s":""} en annexe`+(missing?` (${missing} introuvable${missing>1?"s":""}, signalée${missing>1?"s":""} dans les sommaires)`:"")+".","ok");
+    else toast(`Annexes créées : ${N} pages, ${nbAnnex} pièce${nbAnnex>1?"s":""} jointe${nbAnnex>1?"s":""} en annexe`+(missing?` (${missing} introuvable${missing>1?"s":""}, signalée${missing>1?"s":""} dans les sommaires)`:"")+".","ok");
   }catch(e){
     toast("Le PDF n'a pas pu être créé : "+(e&&e.message?e.message:e));
   } finally {
@@ -1540,7 +1549,8 @@ function handleAct(b){
     case "forget": window.desktop.forget(b.dataset.f).then(l=>{ S.recent=l; render(); }); return;
     case "openpdfext": if(S.viewer) window.desktop.pdfOpen(S.viewer.id).then(ok=>{ if(!ok) toast("Fichier PDF introuvable (synchronisation Dropbox en cours ?)."); }); return;
     case "forceedit": S.lockedBy=null; S.canWrite=true; window.desktop.takeLock(); setSync("Enregistré"); break;
-    case "pdf": if(b.dataset.all==="1") exportDossier(); else exportPdf(false); return;
+    case "pdf": exportPdf(b.dataset.all==="1"); return;
+    case "annexes": exportAnnexes(); return;
     case "logo": { const fi=document.getElementById("logofile"); fi.dataset.lot=b.dataset.id; fi.value=""; fi.click(); return; }
     case "dellogo": { if(b.dataset.id==="archi"){ delete p.archLogo; persist(p); break; } const l=p.lots.find(x=>x.id===b.dataset.id); if(l){ delete l.logo; persist(p);} break; }
     case "addlot": { const n=p.lots.length? Math.max(...p.lots.map(l=>parseInt(l.num)||0))+1 : 1; const l=newLot(n); p.lots.push(l); S.view.tab="lot:"+l.id; persist(p); break; }
