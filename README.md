@@ -32,6 +32,19 @@ Au lancement, l'accueil affiche le logo, **Créer un nouveau DGD**, **Ouvrir un 
 des fichiers récents (un clic pour rouvrir, « × » pour retirer de la liste). **Fichier › Fermer le dossier**
 (Ctrl+W) ou le bouton « ← Accueil » y ramène. Un double-clic sur un `.dgd` ouvre directement le dossier.
 
+## Enregistrer, fermer, imprimer
+
+- Le dossier s'enregistre automatiquement à chaque saisie. Le bouton **Enregistrer** (Ctrl+S) force
+  l'enregistrement immédiat et le confirme par une animation verte.
+- À la fermeture de l'application, le dossier est enregistré et une fenêtre confirme l'enregistrement
+  (nom du fichier, date, dossier). En cas d'échec, la fermeture peut être annulée.
+- Le choix **HT / TTC** vaut pour toute l'opération : basculer depuis la synthèse ou un lot passe tous
+  les lots sur le même mode, et les PDF sont édités dans ce mode.
+- **PDF du dossier complet** : synthèse, puis chaque lot suivi de ses annexes (sommaire, puis les PDF
+  joints : actes d'engagement, avenants, moins-values, factures), puis l'architecte suivi de ses notes
+  d'honoraires. Pagination continue ; un PDF protégé est intégré en image, un PDF introuvable est
+  signalé dans le sommaire.
+
 ## PV de réception
 
 Menu **Réception › PV de réception** : un PV par lot (ou tous corps d'état). On y saisit la visite

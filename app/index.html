@@ -7,6 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; worker-src 'self' blob:">
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="vendor/pdf.min.js"></script>
+<script src="vendor/pdf-lib.min.js"></script>
 <style>
 @font-face{font-family:"Archivo";font-style:normal;font-weight:100 900;font-stretch:62% 125%;src:url(fonts/archivo-latin-wdth-normal.woff2) format("woff2-variations");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 @font-face{font-family:"Archivo";font-style:normal;font-weight:100 900;font-stretch:62% 125%;src:url(fonts/archivo-latin-ext-wdth-normal.woff2) format("woff2-variations");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
@@ -46,6 +47,21 @@ a{color:var(--accent)}
 .btn.ghost:hover{color:var(--ink);border-color:var(--line)}
 .btn.danger{color:var(--neg)}
 .btn.small{padding:4px 9px;font-size:13px}
+.btn.save{font-weight:600;min-width:118px;transition:background .25s,border-color .25s,color .25s}
+.btn.save.saving{opacity:.7}
+.btn.save.saved{background:var(--green);border-color:var(--green);color:#FFFFFF;animation:savepop .9s ease-out}
+@keyframes savepop{0%{transform:scale(1);box-shadow:0 0 0 0 rgba(46,125,50,.55)}35%{transform:scale(1.07)}100%{transform:scale(1);box-shadow:0 0 0 14px rgba(46,125,50,0)}}
+.toast.ok{background:var(--green);color:#FFFFFF}
+.annex-cover{padding:8px 4px}
+.annex-cover .kicker{font-size:13px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:var(--accent)}
+.annex-cover h1{font-size:30px;margin:6px 0 2px;font-stretch:85%}
+.annex-cover .op{font-size:14px;margin-bottom:22px}
+.annex-cover .ent{font-size:17px;font-weight:600;margin-bottom:18px}
+.annex-cover table{width:100%;border-collapse:collapse}
+.annex-cover th,.annex-cover td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.annex-cover th{font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.annex-cover td.n,.annex-cover th.n{text-align:right;white-space:nowrap}
+.annex-cover .miss{color:var(--neg)}
 
 /* project list */
 .plist-head{display:flex;align-items:end;justify-content:space-between;gap:16px;margin:10px 0 18px;flex-wrap:wrap}
@@ -475,8 +491,36 @@ function persist(p){
   },600);
 }
 function flushSave(){ if(saveTimer){ clearTimeout(saveTimer); saveTimer=null; const snap=clone(S.projects); saving=saving.then(()=>window.desktop.write(snap)).then(r=>{ if(r&&r.ok){ if(!saveTimer) dirty=false; setSync("Enregistré"); } return r; }); } return saving; }
+async function saveNow(force=true){
+  if(!S.file) return {ok:true,none:true};
+  if(!S.canWrite) return {ok:false,readonly:true};
+  if(!force && !saveTimer && !dirty){ await saving; return {ok:true}; }
+  clearTimeout(saveTimer); saveTimer=null;
+  const snap=clone(S.projects);
+  let res;
+  saving=saving.then(()=>window.desktop.write(snap)).then(r=>{ res=r; if(r&&r.ok){ if(!saveTimer) dirty=false; setSync("Enregistré"); } else setSync("Échec de l'enregistrement : "+((r&&r.error)||"erreur inconnue")); });
+  await saving;
+  return res||{ok:false,error:"erreur inconnue"};
+}
+let savedFlashT=null;
+async function saveClick(){
+  const b=document.getElementById("savebtn");
+  if(!S.file) return;
+  if(!S.canWrite){ toast("Dossier ouvert en lecture seule : rien à enregistrer."); return; }
+  if(b){ b.classList.remove("saved"); b.classList.add("saving"); b.textContent="Enregistrement…"; }
+  const r=await saveNow(true);
+  const b2=document.getElementById("savebtn");
+  if(r&&r.ok){
+    if(b2){ b2.classList.remove("saving","saved"); void b2.offsetWidth; b2.classList.add("saved"); b2.textContent="✓ Enregistré"; }
+    S.savedFlash=Date.now(); clearTimeout(savedFlashT);
+    savedFlashT=setTimeout(()=>{ S.savedFlash=0; const b3=document.getElementById("savebtn"); if(b3){ b3.classList.remove("saved"); b3.textContent="Enregistrer"; } },1800);
+  } else {
+    if(b2){ b2.classList.remove("saving"); b2.textContent="Enregistrer"; }
+    toast("Échec de l'enregistrement : "+((r&&r.error)||"erreur inconnue"));
+  }
+}
 function setSync(t){ const el=document.getElementById("sync"); if(el) el.textContent=t; S.syncText=t; }
-function toast(msg){ const d=document.createElement("div"); d.className="toast"; d.textContent=msg; document.body.appendChild(d); setTimeout(()=>d.remove(),3200); }
+function toast(msg,kind){ const d=document.createElement("div"); d.className="toast"+(kind?" "+kind:""); d.textContent=msg; document.body.appendChild(d); setTimeout(()=>d.remove(),3200); }
 
 function loadState(st){
   S.error=null; S.lockedBy=null;
@@ -498,7 +542,10 @@ function loadState(st){
 }
 async function closeFile(){
   if(!S.file) return;
-  await flushSave();
+  const name=S.file.name, ro=!S.canWrite;
+  const r=await saveNow(false);
+  if(!ro && !(r&&r.ok)){ toast("Échec de l'enregistrement : "+((r&&r.error)||"erreur inconnue")+". Le dossier reste ouvert."); return; }
+  toast(ro?`Dossier « ${name} » fermé (lecture seule, aucune modification).`:`Dossier « ${name} » enregistré.`, ro?"":"ok");
   if(S.viewer) closeViewer();
   S.view={pid:null,tab:"synth"};
   loadState(await window.desktop.close());
@@ -537,6 +584,7 @@ async function initDesktop(){
   });
   window.desktop.onChangeFile(()=>chooseFile("open"));
   window.desktop.onSaveAsMenu(()=>saveAs());
+  if(window.desktop.onSaveMenu) window.desktop.onSaveMenu(()=>saveClick());
   window.desktop.onCloseMenu(()=>closeFile());
   window.desktop.onOpenPath(async f=>{ await flushSave(); const st=await window.desktop.openPath(f); if(st){ S.view={pid:null,tab:"synth"}; loadState(st); } });
   loadState(await window.desktop.state());
@@ -553,6 +601,18 @@ function resolve(root, path){
   return {obj:cur, key:segs[segs.length-1]};
 }
 function cur(){ return S.projects[S.view.pid]; }
+// Affichage HT / TTC : un seul choix pour toute l'opération (synthèse, lots, impression)
+function isTTC(p){
+  if(!p) return !!S.ttc;
+  if(p.affichage==="TTC"||p.affichage==="HT") return p.affichage==="TTC";
+  return !!(p.lots&&p.lots.length&&p.lots.every(l=>l.affichage==="TTC"));
+}
+function setMode(p,ttc){
+  if(!p) return;
+  const v=ttc?"TTC":"HT"; p.affichage=v; S.ttc=ttc;
+  (p.lots||[]).forEach(l=>{ l.affichage=v; });
+  persist(p);
+}
 
 /* ---------- rendu ---------- */
 function requestRender(){
@@ -576,7 +636,7 @@ function topBar(){
     ${S.view.pid&&Object.keys(S.projects).length>1?`<button class="btn ghost" data-act="home">← Toutes les opérations</button>`:`<button class="btn ghost" data-act="closefile" title="Ctrl+W">← Accueil</button>`}
     <span class="spacer"></span>
     <span class="sync" id="sync">${esc(S.syncText||"")}</span>
-    ${S.file?`<button class="filechip" data-act="changefile" title="${esc(S.file.path)} — cliquer pour ouvrir un autre dossier">${esc(S.file.name)}</button><button class="btn" data-act="saveas" title="Ctrl+Maj+S">Enregistrer sous…</button>`:""}
+    ${S.file?`<button class="filechip" data-act="changefile" title="${esc(S.file.path)} — cliquer pour ouvrir un autre dossier">${esc(S.file.name)}</button>${S.canWrite?`<button class="btn save${S.savedFlash&&Date.now()-S.savedFlash<1800?" saved":""}" id="savebtn" data-act="save" title="Ctrl+S">${S.savedFlash&&Date.now()-S.savedFlash<1800?"✓ Enregistré":"Enregistrer"}</button>`:""}`:""}
     ${S.view.pid && S.file?`<button class="btn" data-act="pdf" data-all="0">PDF de cette page</button><button class="btn" data-act="pdf" data-all="1">PDF du dossier complet</button><button class="btn" data-act="export">Exporter en Excel</button>`:""}
   </div>`;
 }
@@ -707,7 +767,7 @@ function lotView(p,l){
       ${pdfCell(`${base}.factures.${f.id}`,f)}
       <td>${S.canWrite?`<button class="x" title="Supprimer la ligne" aria-label="Supprimer la ligne" data-act="delrow" data-p="${base}.factures.${f.id}">×</button>`:""}</td></tr>`;}).join("");
   const delta=c.fac-c.marche;
-  const lt=l.affichage==="TTC", m1=lt?"TTC":"HT", m2=lt?"HT":"TTC", lv=(h,t)=>lt?t:h, lo=(h,t)=>lt?h:t;
+  const lt=isTTC(p), m1=lt?"TTC":"HT", m2=lt?"HT":"TTC", lv=(h,t)=>lt?t:h, lo=(h,t)=>lt?h:t;
   const logo = l.logo
     ? `<div class="logo"><img src="${esc(l.logo)}" alt="Logo ${esc(l.entreprise)}">${S.canWrite?`<div class="acts"><button class="btn ghost small" data-act="logo" data-id="${l.id}">Remplacer</button><button class="btn ghost small" data-act="dellogo" data-id="${l.id}">Retirer</button></div>`:""}</div>`
     : (S.canWrite?`<div class="logo"><button class="logo-drop" data-act="logo" data-id="${l.id}">Ajouter le logo de l'entreprise</button></div>`:"");
@@ -880,7 +940,7 @@ function infosView(p){
 
 /* ---- synthèse ---- */
 function synthView(p,C){
-  const {T,A}=C, t=S.ttc;
+  const {T,A}=C, t=isTTC(p);
   const v=(ht,ttc)=>fmtE(t?ttc:ht);
   const sfx=t?"TTC":"HT";
   const max=Math.max(1,...C.lots.map(({c})=>Math.max(t?c.marcheT:c.marche,t?c.facT:c.fac)), t?A.totalT:A.total, t?A.facT:A.fac);
@@ -1155,6 +1215,144 @@ async function exportPdf(all){
   }
 }
 
+/* ---------- PDF du dossier complet, avec les pièces jointes en annexe ---------- */
+// Ordre : synthèse, puis pour chaque lot : sa page puis ses annexes (AE, avenants, moins-values, factures),
+// puis l'architecte et ses notes d'honoraires. Chaque partie est imprimée séparément, puis l'ensemble
+// est assemblé (pdf-lib) et paginé.
+const ENG_ORDER={AE:0,AV:1,MV:2};
+const ENG_LONG={AE:"Acte d'engagement",AV:"Avenant",MV:"Moins-value"};
+function lotAnnexes(l){
+  const eng=l.engagements.map((e,i)=>({e,i})).filter(x=>x.e.pdf&&x.e.pdf.id)
+    .sort((a,b)=>((ENG_ORDER[a.e.type]??9)-(ENG_ORDER[b.e.type]??9))||(a.i-b.i))
+    .map(({e})=>{ const h=signedHT(e); return {id:e.pdf.id,file:e.pdf.name||"",piece:(ENG_LONG[e.type]||"Engagement")+(e.numAE?" n° "+e.numAE:""),ref:[e.code,e.libelle].filter(Boolean).join(" — "),date:e.date,ht:h,ttc:h*(1+(+e.tva||0))}; });
+  const fac=l.factures.filter(f=>f.pdf&&f.pdf.id).map(f=>{ const h=+f.ht||0; return {id:f.pdf.id,file:f.pdf.name||"",piece:"Facture"+(f.situation?" — "+f.situation:""),ref:f.num?"N° "+f.num:"",date:f.date,ht:h,ttc:h*(1+(+f.tva||0))}; });
+  return [...eng,...fac];
+}
+function archiAnnexes(p){
+  return p.archi.factures.filter(f=>f.pdf&&f.pdf.id).map(f=>{ const h=+f.ht||0; return {id:f.pdf.id,file:f.pdf.name||"",piece:"Note d'honoraires"+(f.situation?" "+f.situation:""),ref:[f.num?"N° "+f.num:"",f.mission==="etudes"?"Études":"Exécution"].filter(Boolean).join(" — "),date:f.date||f.transmis,ht:h,ttc:h*(1+(+f.tva||0))}; });
+}
+function annexCover(p,title,ent,docs,ttc,startPage){
+  let pg=startPage;
+  const rows=docs.map((d,i)=>{ const at=d.pages?pg:null; if(d.pages) pg+=d.pages;
+    return `<tr><td>${i+1}</td><td><b>${esc(d.piece)}</b>${d.ref?`<br>${esc(d.ref)}`:""}${d.file?`<br><small>${esc(d.file)}</small>`:""}</td><td>${fmtD(d.date)||"—"}</td><td class="n">${fmtE(ttc?d.ttc:d.ht)}</td>
+      <td class="n ${d.pages?"":"miss"}">${d.pages?(at==null?"…":at+(d.pages>1?" à "+(at+d.pages-1):"")):(d.err||"Fichier introuvable")}</td></tr>`; }).join("");
+  return `<div class="annex-cover">
+    <div class="kicker">Annexes</div><h1>${esc(title)}</h1>
+    <div class="op">${esc(p.nom)}${p.adresse?" — "+esc(p.adresse):""}</div>
+    ${ent?`<div class="ent">${esc(ent)}</div>`:""}
+    <table><thead><tr><th style="width:34px">N°</th><th>Pièce</th><th style="width:96px">Date</th><th class="n" style="width:130px">Montant ${ttc?"TTC":"HT"}</th><th class="n" style="width:110px">Page${docs.length>1?"s":""}</th></tr></thead>
+    <tbody>${rows}</tbody></table></div>`;
+}
+// Charge une pièce jointe dans pdf-lib ; un PDF protégé est repris page par page en image (pdf.js)
+async function loadAnnex(d){
+  const PL=window.PDFLib;
+  let buf=null; try{ buf=await window.desktop.pdfRead(d.id); }catch{}
+  if(!buf){ d.err="Fichier introuvable"; return; }
+  const bytes=new Uint8Array(buf);
+  try{ d.doc=await PL.PDFDocument.load(bytes,{updateMetadata:false}); d.pages=d.doc.getPageCount(); return; }catch(e){}
+  try{
+    const lib=window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc="vendor/pdf.worker.min.js";
+    const src=await lib.getDocument({data:bytes.slice()}).promise;
+    const out=await PL.PDFDocument.create();
+    for(let n=1;n<=src.numPages;n++){
+      const page=await src.getPage(n), vp1=page.getViewport({scale:1}), vp=page.getViewport({scale:2});
+      const cv=document.createElement("canvas"); cv.width=Math.ceil(vp.width); cv.height=Math.ceil(vp.height);
+      const ctx=cv.getContext("2d"); ctx.fillStyle="#FFFFFF"; ctx.fillRect(0,0,cv.width,cv.height);
+      await page.render({canvasContext:ctx,viewport:vp}).promise;
+      const jpg=await new Promise(r=>cv.toBlob(r,"image/jpeg",0.88));
+      const img=await out.embedJpg(new Uint8Array(await jpg.arrayBuffer()));
+      out.addPage([vp1.width,vp1.height]).drawImage(img,{x:0,y:0,width:vp1.width,height:vp1.height});
+    }
+    d.doc=out; d.pages=out.getPageCount();
+  }catch(e){ d.err="PDF illisible"; }
+}
+async function exportDossier(){
+  const p=cur(); if(!p||S.pdfBusy) return;
+  const PL=window.PDFLib;
+  if(!PL){ toast("Le module d'assemblage PDF n'a pas pu se charger."); return; }
+  await flushSave();
+  const ask=await window.desktop.pdfAsk(`DGD ${p.nom} - dossier.pdf`.replace(/[\\/:*?"<>|]/g,"-"));
+  if(!ask||!ask.path) return;
+  S.pdfBusy=true;
+  const root=document.documentElement, prevTheme=root.dataset.theme, prevTab=S.view.tab, prevScroll=window.scrollY;
+  const hadViewer=document.body.classList.contains("viewing");
+  const ttc=isTTC(p);
+  const footer=`${p.nom} — édité le ${new Date().toLocaleDateString("fr-FR")}`;
+  const parts=[]; let pages=0;
+  const printHtml=async html=>{
+    app.innerHTML=`<div class="print-page">${html}</div>`;
+    if(document.fonts&&document.fonts.ready) await document.fonts.ready;
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    const r=await window.desktop.pdfRender();
+    if(!r||!r.ok) throw new Error((r&&r.error)||"impression impossible");
+    return PL.PDFDocument.load(new Uint8Array(r.data));
+  };
+  const addReport=async tab=>{ S.view.tab=tab; const doc=await printHtml(projectView(p)); parts.push({doc,kind:"report"}); pages+=doc.getPageCount(); };
+  const addAnnexes=async (title,ent,docs)=>{
+    if(!docs.length) return;
+    for(const d of docs) await loadAnnex(d);
+    let k=1, cover=null;
+    for(let pass=0;pass<3;pass++){ cover=await printHtml(annexCover(p,title,ent,docs,ttc,pages+k+1)); if(cover.getPageCount()===k) break; k=cover.getPageCount(); }
+    parts.push({doc:cover,kind:"report"}); pages+=cover.getPageCount();
+    for(const d of docs) if(d.doc){ parts.push({doc:d.doc,kind:"annex"}); pages+=d.pages; }
+  };
+  let nbAnnex=0, missing=0;
+  try{
+    toast("Préparation du dossier complet…");
+    document.body.classList.remove("viewing");
+    S.pdf=true; document.body.classList.add("pdf"); root.dataset.theme="light"; root.classList.add("printing");
+    await addReport("synth");
+    for(const l of p.lots){
+      await addReport("lot:"+l.id);
+      const docs=lotAnnexes(l);
+      await addAnnexes(`Lot ${l.num}${l.intitule?" — "+l.intitule:""}`, l.entreprise, docs);
+      nbAnnex+=docs.filter(d=>d.doc).length; missing+=docs.filter(d=>!d.doc).length;
+    }
+    await addReport("archi");
+    const ad=archiAnnexes(p);
+    await addAnnexes("Honoraires de l'architecte", p.architecte, ad);
+    nbAnnex+=ad.filter(d=>d.doc).length; missing+=ad.filter(d=>!d.doc).length;
+    // assemblage et pagination
+    const out=await PL.PDFDocument.create();
+    out.setTitle(`DGD ${p.nom}`); out.setCreator("AGOA DGD"); out.setProducer("AGOA DGD");
+    const font=await out.embedFont(PL.StandardFonts.Helvetica);
+    const safe=t=>Array.from(String(t)).map(c=>{ try{ font.encodeText(c); return c; }catch{ return c.normalize("NFD").replace(/[^\x20-\x7E]/g,"")||"?"; } }).join("");
+    const kinds=[];
+    for(const part of parts){
+      const copied=await out.copyPages(part.doc,part.doc.getPageIndices());
+      copied.forEach(pg=>{ out.addPage(pg); kinds.push(part.kind); });
+    }
+    const N=out.getPageCount(), col=PL.rgb(0.11,0.17,0.2), left=safe(footer);
+    out.getPages().forEach((pg,i)=>{
+      const num=`${i+1} / ${N}`;
+      const box=pg.getCropBox(), rot=((pg.getRotation().angle%360)+360)%360;
+      if(kinds[i]==="report"){
+        pg.drawText(left,{x:box.x+34,y:box.y+22,size:7,font,color:col});
+        pg.drawText(num,{x:box.x+box.width-34-font.widthOfTextAtSize(num,7),y:box.y+22,size:7,font,color:col});
+      } else {
+        const w=font.widthOfTextAtSize(num,7), m=12;
+        // numéro en bas à droite de la page telle qu'elle s'affiche (pages tournées comprises)
+        const pos = rot===90 ? {x:box.x+box.width-m, y:box.y+box.height-m-w, r:90}
+                  : rot===180 ? {x:box.x+m+w, y:box.y+box.height-m, r:180}
+                  : rot===270 ? {x:box.x+m, y:box.y+m+w, r:270}
+                  : {x:box.x+box.width-m-w, y:box.y+m-2, r:0};
+        pg.drawText(num,{x:pos.x,y:pos.y,size:7,font,color:col,rotate:PL.degrees(pos.r)});
+      }
+    });
+    const data=await out.save();
+    const w=await window.desktop.pdfWriteOut(ask.path,data);
+    if(!w||!w.ok) toast("Le PDF n'a pas pu être enregistré : "+((w&&w.error)||"erreur inconnue"));
+    else toast(`Dossier complet créé : ${N} pages, ${nbAnnex} pièce${nbAnnex>1?"s":""} jointe${nbAnnex>1?"s":""} en annexe`+(missing?` (${missing} introuvable${missing>1?"s":""}, signalée${missing>1?"s":""} dans les sommaires)`:"")+".","ok");
+  }catch(e){
+    toast("Le PDF n'a pas pu être créé : "+(e&&e.message?e.message:e));
+  } finally {
+    S.pdf=false; document.body.classList.remove("pdf"); root.classList.remove("printing");
+    if(hadViewer) document.body.classList.add("viewing");
+    if(prevTheme===undefined) delete root.dataset.theme; else root.dataset.theme=prevTheme;
+    S.view.tab=prevTab; render(); window.scrollTo(0,prevScroll); S.pdfBusy=false;
+  }
+}
+
 /* ---------- logo d'entreprise ---------- */
 async function readLogo(file){
   const url=URL.createObjectURL(file);
@@ -1320,7 +1518,7 @@ function handleAct(b){
   const act=b.dataset.act, p=cur();
   if(act!=="dellot"&&act!=="delproj"&&act!=="delpv") S.confirmDel=null;
   switch(act){
-    case "lotmode": { const l=p.lots.find(x=>x.id===b.dataset.id); if(l){ l.affichage=b.dataset.v; persist(p);} break; }
+    case "lotmode": if(S.canWrite) setMode(p,b.dataset.v==="TTC"); else S.ttc=b.dataset.v==="TTC", p.affichage=b.dataset.v; break;
     case "addpdf": pickPdf(b.dataset.p); return;
     case "viewpdf": openViewer(b.dataset.p); return;
     case "closepdf": closeViewer(); return;
@@ -1331,17 +1529,18 @@ function handleAct(b){
     case "open": S.view={pid:b.dataset.id,tab:"synth"}; window.scrollTo(0,0); break;
     case "newproj": { const np=newProject(); S.projects[np.id]=np; S.view={pid:np.id,tab:"infos"}; persist(np); break; }
     case "tab": S.view.tab=b.dataset.tab; window.scrollTo(0,0); break;
-    case "ttc": S.ttc=b.dataset.v==="1"; break;
+    case "ttc": if(S.canWrite) setMode(p,b.dataset.v==="1"); else S.ttc=b.dataset.v==="1", p.affichage=S.ttc?"TTC":"HT"; break;
     case "export": exportXlsx(); return;
     case "changefile": case "openfile": chooseFile("open"); return;
     case "createfile": chooseFile("create"); return;
     case "saveas": saveAs(); return;
+    case "save": saveClick(); return;
     case "closefile": closeFile(); return;
     case "openrecent": openRecent(b.dataset.f); return;
     case "forget": window.desktop.forget(b.dataset.f).then(l=>{ S.recent=l; render(); }); return;
     case "openpdfext": if(S.viewer) window.desktop.pdfOpen(S.viewer.id).then(ok=>{ if(!ok) toast("Fichier PDF introuvable (synchronisation Dropbox en cours ?)."); }); return;
     case "forceedit": S.lockedBy=null; S.canWrite=true; window.desktop.takeLock(); setSync("Enregistré"); break;
-    case "pdf": exportPdf(b.dataset.all==="1"); return;
+    case "pdf": if(b.dataset.all==="1") exportDossier(); else exportPdf(false); return;
     case "logo": { const fi=document.getElementById("logofile"); fi.dataset.lot=b.dataset.id; fi.value=""; fi.click(); return; }
     case "dellogo": { if(b.dataset.id==="archi"){ delete p.archLogo; persist(p); break; } const l=p.lots.find(x=>x.id===b.dataset.id); if(l){ delete l.logo; persist(p);} break; }
     case "addlot": { const n=p.lots.length? Math.max(...p.lots.map(l=>parseInt(l.num)||0))+1 : 1; const l=newLot(n); p.lots.push(l); S.view.tab="lot:"+l.id; persist(p); break; }

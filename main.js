@@ -136,6 +136,7 @@ function createWindow() {
       app.quit();
     });
   }
+  win.on("close", onWindowClose);
   // liens externes dans le navigateur
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: "deny" }; });
 }
@@ -143,6 +144,7 @@ function createWindow() {
 const menu = Menu.buildFromTemplate([
   { label: "Fichier", submenu: [
     { label: "Ouvrir…", accelerator: "CmdOrCtrl+O", click: () => win && win.webContents.send("menu:change-file") },
+    { label: "Enregistrer", accelerator: "CmdOrCtrl+S", click: () => win && win.webContents.send("menu:save") },
     { label: "Enregistrer sous…", accelerator: "CmdOrCtrl+Shift+S", click: () => win && win.webContents.send("menu:save-as") },
     { label: "Fermer le dossier (accueil)", accelerator: "CmdOrCtrl+W", click: () => win && win.webContents.send("menu:close") },
     { type: "separator" },
@@ -280,6 +282,64 @@ ipcMain.handle("pdf:print", async (_e, { defaultName, footerLeft, scale }) => {
   } catch (e) { return { ok: false, error: e.message }; }
 });
 
+/* ---------- PDF du dossier complet : impression par parties, assemblage dans l'interface ---------- */
+let pdfTarget = null;
+ipcMain.handle("pdf:ask", async (_e, defaultName) => {
+  const r = TEST_OUT ? { filePath: path.join(TEST_OUT, defaultName) } : await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath("documents"), defaultName), filters: [{ name: "PDF", extensions: ["pdf"] }] });
+  if (r.canceled || !r.filePath) { pdfTarget = null; return null; }
+  pdfTarget = /\.pdf$/i.test(r.filePath) ? r.filePath : r.filePath + ".pdf";
+  return { path: pdfTarget };
+});
+ipcMain.handle("pdf:render", async () => {
+  try {
+    const pdf = await win.webContents.printToPDF({
+      pageSize: "A4", landscape: false, printBackground: true, scale: 1,
+      margins: { top: 0.45, bottom: 0.6, left: 0.47, right: 0.47 },
+      displayHeaderFooter: false
+    });
+    return { ok: true, data: new Uint8Array(pdf) };
+  } catch (e) { return { ok: false, error: e.message }; }
+});
+ipcMain.handle("pdf:write-out", (_e, { file, data }) => {
+  if (!pdfTarget || file !== pdfTarget) return { ok: false, error: "Destination inconnue." };
+  try {
+    fs.writeFileSync(file, Buffer.from(data));
+    pdfTarget = null;
+    if (!TEST_OUT) shell.openPath(file);
+    return { ok: true, path: file };
+  } catch (e) { return { ok: false, error: e.message }; }
+});
+
+/* ---------- fermeture : enregistrement puis confirmation ---------- */
+let allowClose = false, closing = false;
+async function onWindowClose(e) {
+  if (allowClose || !dataPath || (process.env.SF_TEST_SCRIPT && !process.env.SF_TEST_CLOSE)) return;
+  e.preventDefault();
+  if (closing) return;
+  closing = true;
+  const name = path.basename(dataPath), dir = path.dirname(dataPath);
+  let r = null;
+  try { r = await win.webContents.executeJavaScript("typeof saveNow === 'function' ? saveNow(false) : null"); } catch {}
+  const now = new Date();
+  const when = now.toLocaleDateString("fr-FR") + " à " + now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  if (process.env.SF_TEST_CLOSE && TEST_OUT) {
+    fs.writeFileSync(path.join(TEST_OUT, "close.json"), JSON.stringify(r));
+  } else if (r && r.readonly) {
+    await dialog.showMessageBox(win, { type: "info", noLink: true, buttons: ["OK"], title: "AGOA DGD",
+      message: "Dossier ouvert en lecture seule", detail: `${name}\n\nAucune modification n'a été enregistrée par ce poste.` });
+  } else if (r && r.ok) {
+    await dialog.showMessageBox(win, { type: "info", noLink: true, buttons: ["OK"], title: "AGOA DGD",
+      message: "Dossier enregistré", detail: `${name}\nEnregistré le ${when} dans :\n${dir}` });
+  } else {
+    const x = await dialog.showMessageBox(win, { type: "warning", noLink: true, buttons: ["Ne pas fermer", "Fermer sans enregistrer"], defaultId: 0, cancelId: 0, title: "AGOA DGD",
+      message: "Le dossier n'a pas pu être enregistré", detail: `${name}\n${(r && r.error) || "Erreur inconnue"}\n\nVérifiez que le dossier Dropbox est accessible, puis réessayez.` });
+    if (x.response === 0) { closing = false; return; }
+  }
+  allowClose = true; closing = false;
+  releaseLock();
+  if (win && !win.isDestroyed()) win.close();
+}
+
 /* ---------- écran de démarrage (identique à AGOA PV) ---------- */
 let splash = null, splashAt = 0;
 function showSplash() {
@@ -368,7 +428,7 @@ function initUpdater() {
     });
     updater.on("update-downloaded", () => {
       updateState = "ready";
-      const install = () => { releaseLock(); setTimeout(() => updater.quitAndInstall(true, true), 900); }; // installation silencieuse puis relance
+      const install = () => { allowClose = true; releaseLock(); setTimeout(() => updater.quitAndInstall(true, true), 900); }; // installation silencieuse puis relance
       if (phase === "splash") { splashStatus(`Installation de la version ${pendingVersion}… AGOA DGD va redémarrer`, 100); install(); return; }
       if (win) win.setProgressBar(-1);
       win.webContents.executeJavaScript("typeof flushSave === 'function' ? flushSave() : null").catch(() => {}).finally(install);
